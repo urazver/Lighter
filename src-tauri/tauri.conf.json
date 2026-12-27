@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RAPID AOURUS",
+  "version": "0.1.0",
+  "identifier": "com.rapidaourus.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "RAPID AOURUS",
+        "width": 1140,
+        "height": 740,
+        "minWidth": 960,
+        "minHeight": 640,
+        "decorations": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMyNkUzMjRBRjIzRUY2MTQKUldRVTlqN3lTakp1d3Q1K2FZdWRTcHN2MDBqVlFHL3ZuQ0dCODc4NnMxblVJZHNhRkVCQ1BxeFQK",
+      "endpoints": [
+        "https://github.com/urazver/Lighter/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

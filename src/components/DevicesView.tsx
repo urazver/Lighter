@@ -1,0 +1,346 @@
+import { useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { AppStateConfig, DeviceConfig, DiscoveredDevice, LedPoint } from '../types';
+import { dict, Lang } from '../i18n';
+
+interface DevicesViewProps {
+  state: AppStateConfig;
+  onUpdateState: (next: AppStateConfig) => void;
+}
+
+export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
+  const lang: Lang = state.settings.language;
+  const t = dict[lang];
+
+  const [activeId, setActiveId] = useState<string | null>(
+    state.devices[0]?.id || null,
+  );
+  const [showScan, setShowScan] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [found, setFound] = useState<DiscoveredDevice[]>([]);
+  const [testingPath, setTestingPath] = useState<string | null>(null);
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const dragLedIdx = useRef<number | null>(null);
+
+  const activeDev = state.devices.find((d) => d.id === activeId) || state.devices[0] || null;
+
+  const patchDevice = (id: string, updater: (d: DeviceConfig) => DeviceConfig) => {
+    onUpdateState({
+      ...state,
+      devices: state.devices.map((d) => (d.id === id ? updater(d) : d)),
+    });
+  };
+
+  const runScan = async () => {
+    setShowScan(true);
+    setScanning(true);
+    try {
+      const list = await invoke<DiscoveredDevice[]>('scan_devices_cmd');
+      setFound(list);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const handleTest = async (protocol: string, path: string) => {
+    setTestingPath(path);
+    try {
+      await invoke('test_device_cmd', { protocol, path });
+    } finally {
+      setTestingPath(null);
+    }
+  };
+
+  const applyTemplate = async (dev: DeviceConfig, count: number, preset: string) => {
+    const pts = await invoke<LedPoint[]>('generate_led_layout_cmd', {
+      count,
+      preset,
+    });
+    patchDevice(dev.id, (d) => ({
+      ...d,
+      ledCount: count,
+      layoutPreset: preset,
+      ledPoints: pts,
+    }));
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent) => {
+    if (dragLedIdx.current === null || !canvasRef.current || !activeDev) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const nx = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0.04, Math.min(0.96, (e.clientY - rect.top) / rect.height));
+    const idx = dragLedIdx.current;
+    patchDevice(activeDev.id, (d) => ({
+      ...d,
+      layoutPreset: 'custom',
+      ledPoints: d.ledPoints.map((p) => (p.index === idx ? { ...p, x: nx, y: ny } : p)),
+    }));
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, height: '100%', overflowY: 'auto', paddingRight: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <div>
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 600 }}>{t.devicesTitle}</h2>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t.devicesDesc}</div>
+        </div>
+        <button className="btn-primary" onClick={runScan}>
+          <Plus size={15} />
+          {t.addDevice}
+        </button>
+      </div>
+
+      {showScan && (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontWeight: 600, fontSize: 13.5 }}>{t.findDeviceBtn}</span>
+            <button className="btn-secondary" style={{ padding: '5px 10px', fontSize: 12 }} onClick={runScan}>
+              <RefreshCw size={13} />
+              {t.rescan}
+            </button>
+          </div>
+          {scanning ? (
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t.scanning}</div>
+          ) : found.length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t.noDevicesFound}</div>
+          ) : (
+            found.map((dev) => (
+              <div
+                key={dev.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 500, fontSize: 13 }}>{dev.name}</div>
+                  <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{dev.details}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    className="btn-secondary"
+                    style={{ padding: '6px 10px', fontSize: 12 }}
+                    disabled={testingPath !== null}
+                    onClick={() => handleTest(dev.protocol, dev.path)}
+                  >
+                    <Sparkles size={13} />
+                    {testingPath === dev.path ? t.testingBtn : t.testBtn}
+                  </button>
+                  <button
+                    className="btn-primary"
+                    style={{ padding: '6px 12px', fontSize: 12 }}
+                    onClick={async () => {
+                      const pts = await invoke<LedPoint[]>('generate_led_layout_cmd', {
+                        count: 60,
+                        preset: 'monitor',
+                      });
+                      const newDev: DeviceConfig = {
+                        id: `dev-${Date.now()}`,
+                        name: dev.name,
+                        protocol: dev.protocol,
+                        path: dev.path,
+                        enabled: true,
+                        ledCount: 60,
+                        layoutPreset: 'monitor',
+                        ledPoints: pts,
+                        modeConfig: state.globalMode,
+                      };
+                      onUpdateState({
+                        ...state,
+                        hasDevice: true,
+                        selectedDeviceId: newDev.id,
+                        devices: [...state.devices, newDev],
+                      });
+                      setActiveId(newDev.id);
+                      setShowScan(false);
+                    }}
+                  >
+                    {t.addDevice}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Device Tabs */}
+      {state.devices.length > 0 && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {state.devices.map((d) => {
+            const isSel = activeDev?.id === d.id;
+            return (
+              <button
+                key={d.id}
+                onClick={() => setActiveId(d.id)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  border: `1px solid ${isSel ? 'var(--accent)' : 'var(--border-subtle)'}`,
+                  background: isSel ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  color: isSel ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  fontWeight: 500,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                }}
+              >
+                {d.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {activeDev && (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px auto auto', gap: 10, alignItems: 'end' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t.renameDevice}</span>
+              <input
+                className="ra-input"
+                value={activeDev.name}
+                onChange={(e) =>
+                  patchDevice(activeDev.id, (d) => ({ ...d, name: e.target.value }))
+                }
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t.ledCount}</span>
+              <input
+                type="number"
+                min={1}
+                max={250}
+                className="ra-input tabular"
+                value={activeDev.ledCount}
+                onChange={(e) => {
+                  const val = Math.max(1, Math.min(250, Number(e.target.value) || 1));
+                  applyTemplate(activeDev, val, activeDev.layoutPreset === 'custom' ? 'monitor' : activeDev.layoutPreset);
+                }}
+              />
+            </div>
+
+            <button
+              className="btn-secondary"
+              disabled={testingPath !== null}
+              onClick={() => handleTest(activeDev.protocol, activeDev.path)}
+            >
+              <Sparkles size={14} />
+              {testingPath === activeDev.path ? t.testingBtn : t.testBtn}
+            </button>
+
+            <button
+              className="btn-secondary"
+              style={{ color: 'var(--danger)' }}
+              onClick={() => {
+                const rest = state.devices.filter((x) => x.id !== activeDev.id);
+                onUpdateState({
+                  ...state,
+                  devices: rest,
+                  hasDevice: rest.length > 0,
+                  selectedDeviceId: rest[0]?.id || null,
+                });
+                setActiveId(rest[0]?.id || null);
+              }}
+            >
+              <Trash2 size={14} />
+              {t.removeDevice}
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{t.layoutTemplate}:</span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {(
+                [
+                  { id: 'monitor', label: t.tplMonitor },
+                  { id: 'u_shape', label: t.tplUShape },
+                  { id: 'line_bottom', label: t.tplLine },
+                ] as const
+              ).map((tpl) => (
+                <button
+                  key={tpl.id}
+                  className="btn-secondary"
+                  style={{
+                    padding: '6px 11px',
+                    fontSize: 12,
+                    borderColor: activeDev.layoutPreset === tpl.id ? 'var(--accent)' : undefined,
+                  }}
+                  onClick={() => applyTemplate(activeDev, activeDev.ledCount, tpl.id)}
+                >
+                  {tpl.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t.editorHint}</div>
+
+          {/* Interactive LED Drag Canvas */}
+          <div
+            ref={canvasRef}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={() => {
+              dragLedIdx.current = null;
+            }}
+            onPointerLeave={() => {
+              dragLedIdx.current = null;
+            }}
+            style={{
+              position: 'relative',
+              height: 250,
+              borderRadius: 14,
+              background: 'var(--bg-root)',
+              border: '1px solid var(--border-subtle)',
+              overflow: 'hidden',
+            }}
+          >
+            {/* Reference Monitor Outline */}
+            <div
+              style={{
+                position: 'absolute',
+                left: '14%',
+                top: '18%',
+                width: '72%',
+                height: '64%',
+                borderRadius: 10,
+                border: '1px dashed rgba(255,255,255,0.12)',
+                pointerEvents: 'none',
+              }}
+            />
+            {activeDev.ledPoints.map((pt) => (
+              <div
+                key={pt.index}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  dragLedIdx.current = pt.index;
+                }}
+                title={`LED #${pt.index + 1}`}
+                style={{
+                  position: 'absolute',
+                  left: `${pt.x * 100}%`,
+                  top: `${pt.y * 100}%`,
+                  width: 12,
+                  height: 12,
+                  transform: 'translate(-50%, -50%)',
+                  borderRadius: '50%',
+                  background: '#ff6a00',
+                  border: '2px solid #ffffff',
+                  boxShadow: '0 0 8px rgba(255, 106, 0, 0.55)',
+                  cursor: 'grab',
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
