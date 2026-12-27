@@ -24,6 +24,26 @@ pub struct LedPoint {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SideCounts {
+    pub left: usize,
+    pub top: usize,
+    pub right: usize,
+    pub bottom: usize,
+}
+
+impl Default for SideCounts {
+    fn default() -> Self {
+        Self {
+            left: 11,
+            top: 20,
+            right: 11,
+            bottom: 18,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DeviceConfig {
     pub id: String,
     pub name: String,
@@ -32,8 +52,22 @@ pub struct DeviceConfig {
     pub enabled: bool,
     pub led_count: usize,
     pub layout_preset: String, // "monitor" | "u_shape" | "line_bottom" | "custom"
+    #[serde(default = "default_start_corner")]
+    pub start_corner: String, // "bottom_left" | "top_left" | "top_right" | "bottom_right"
+    #[serde(default = "default_direction")]
+    pub direction: String, // "cw" | "ccw"
+    #[serde(default)]
+    pub sides: SideCounts,
     pub led_points: Vec<LedPoint>,
     pub mode_config: DeviceModeConfig,
+}
+
+fn default_start_corner() -> String {
+    "bottom_left".to_string()
+}
+
+fn default_direction() -> String {
+    "cw".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -280,61 +314,119 @@ impl Default for AppStateConfig {
     }
 }
 
-pub fn generate_led_points(count: usize, preset: &str) -> Vec<LedPoint> {
-    let count = count.max(1);
-    let mut pts = Vec::with_capacity(count);
+pub fn generate_led_points_detailed(
+    sides: &SideCounts,
+    preset: &str,
+    start_corner: &str,
+    direction: &str,
+) -> Vec<LedPoint> {
+    let mut pts = Vec::new();
     match preset {
         "line_bottom" => {
+            let count = (sides.left + sides.top + sides.right + sides.bottom).max(1);
             for i in 0..count {
                 let t = if count == 1 { 0.5 } else { i as f32 / (count - 1) as f32 };
+                let x = if direction == "ccw" {
+                    0.92 - t * 0.84
+                } else {
+                    0.08 + t * 0.84
+                };
                 pts.push(LedPoint {
                     index: i,
-                    x: 0.08 + t * 0.84,
+                    x,
                     y: 0.88,
                 });
             }
         }
-        "u_shape" => {
-            // Left up -> Top -> Right down
-            let side = (count as f32 * 0.25).round() as usize;
-            let top = count.saturating_sub(side * 2).max(1);
-            for i in 0..count {
-                let (x, y) = if i < side {
-                    let t = i as f32 / side.max(1) as f32;
-                    (0.08, 0.85 - t * 0.72)
-                } else if i < side + top {
-                    let t = (i - side) as f32 / top.max(1) as f32;
-                    (0.08 + t * 0.84, 0.13)
-                } else {
-                    let t = (i - side - top) as f32 / side.max(1) as f32;
-                    (0.92, 0.13 + t * 0.72)
-                };
-                pts.push(LedPoint { index: i, x, y });
-            }
-        }
         _ => {
-            // "monitor": Perimeter clockwise starting bottom-left -> left -> top -> right -> bottom
-            let left_n = (count as f32 * 0.18).round() as usize;
-            let top_n = (count as f32 * 0.32).round() as usize;
-            let right_n = left_n;
-            let bottom_n = count.saturating_sub(left_n + top_n + right_n).max(1);
-            for i in 0..count {
-                let (x, y) = if i < left_n {
-                    let t = i as f32 / left_n.max(1) as f32;
-                    (0.08, 0.86 - t * 0.74)
-                } else if i < left_n + top_n {
-                    let t = (i - left_n) as f32 / top_n.max(1) as f32;
-                    (0.08 + t * 0.84, 0.12)
-                } else if i < left_n + top_n + right_n {
-                    let t = (i - left_n - top_n) as f32 / right_n.max(1) as f32;
-                    (0.92, 0.12 + t * 0.74)
-                } else {
-                    let t = (i - left_n - top_n - right_n) as f32 / bottom_n.max(1) as f32;
-                    (0.92 - t * 0.84, 0.86)
-                };
+            // Build perimeter sides in CW order: Left (up), Top (right), Right (down), Bottom (left)
+            let push_side = |out: &mut Vec<(f32, f32)>, n: usize, x0: f32, y0: f32, x1: f32, y1: f32| {
+                for i in 0..n {
+                    let t = if n <= 1 { 0.5 } else { i as f32 / (n - 1) as f32 };
+                    out.push((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t));
+                }
+            };
+
+            let mut cw_pts: Vec<(f32, f32)> = Vec::new();
+            // Corners in CW order:
+            // 0: bottom_left -> Left -> 1: top_left -> Top -> 2: top_right -> Right -> 3: bottom_right -> Bottom
+            let mut side_lists: [Vec<(f32, f32)>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+            push_side(&mut side_lists[0], sides.left, 0.08, 0.86, 0.08, 0.12);
+            push_side(&mut side_lists[1], sides.top, 0.08, 0.12, 0.92, 0.12);
+            push_side(&mut side_lists[2], sides.right, 0.92, 0.12, 0.92, 0.86);
+            if preset != "u_shape" {
+                push_side(&mut side_lists[3], sides.bottom, 0.92, 0.86, 0.08, 0.86);
+            }
+
+            let start_idx = match start_corner {
+                "top_left" => 1,
+                "top_right" => 2,
+                "bottom_right" => 3,
+                _ => 0, // bottom_left
+            };
+
+            if direction == "ccw" {
+                // Walk backwards from start_idx
+                for step in 0..4 {
+                    let s = (start_idx + 4 - 1 - step) % 4;
+                    for &p in side_lists[s].iter().rev() {
+                        cw_pts.push(p);
+                    }
+                }
+            } else {
+                for step in 0..4 {
+                    let s = (start_idx + step) % 4;
+                    for &p in &side_lists[s] {
+                        cw_pts.push(p);
+                    }
+                }
+            }
+
+            for (i, (x, y)) in cw_pts.into_iter().enumerate() {
                 pts.push(LedPoint { index: i, x, y });
             }
         }
     }
+    if pts.is_empty() {
+        pts.push(LedPoint { index: 0, x: 0.5, y: 0.5 });
+    }
     pts
+}
+
+pub fn default_sides_for_count(count: usize, preset: &str) -> SideCounts {
+    let count = count.max(1);
+    match preset {
+        "line_bottom" => SideCounts {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: count,
+        },
+        "u_shape" => {
+            let side = (count as f32 * 0.27).round() as usize;
+            let top = count.saturating_sub(side * 2);
+            SideCounts {
+                left: side,
+                top,
+                right: side,
+                bottom: 0,
+            }
+        }
+        _ => {
+            let side = (count as f32 * 0.18).round() as usize;
+            let top = (count as f32 * 0.32).round() as usize;
+            let bottom = count.saturating_sub(side * 2 + top);
+            SideCounts {
+                left: side,
+                top,
+                right: side,
+                bottom,
+            }
+        }
+    }
+}
+
+pub fn generate_led_points(count: usize, preset: &str) -> Vec<LedPoint> {
+    let sides = default_sides_for_count(count, preset);
+    generate_led_points_detailed(&sides, preset, "bottom_left", "cw")
 }

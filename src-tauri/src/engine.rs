@@ -308,24 +308,51 @@ fn engine_loop(
                     _ => (vec![(255, 106, 0); led_count], 85, 1),
                 };
 
-            // Apply smoothness for ambient mode
+            // Apply spatial blur + smooth EMA curve for ambient mode
             let final_colors: Vec<(u8, u8, u8)> = if mode_cfg.mode == "ambient" {
-                let smooth = (mode_cfg.ambient.smoothness.min(95) as f32) / 100.0;
-                let alpha = 1.0 - smooth * 0.88;
+                let n = raw_colors.len();
+                let blurred: Vec<(f32, f32, f32)> = if n >= 3 {
+                    (0..n)
+                        .map(|i| {
+                            let weights = [0.12f32, 0.22, 0.32, 0.22, 0.12];
+                            let mut r = 0.0f32;
+                            let mut g = 0.0f32;
+                            let mut b = 0.0f32;
+                            for (k, &w) in weights.iter().enumerate() {
+                                let off = k as isize - 2;
+                                let idx = (i as isize + off).clamp(0, (n - 1) as isize) as usize;
+                                r += raw_colors[idx].0 as f32 * w;
+                                g += raw_colors[idx].1 as f32 * w;
+                                b += raw_colors[idx].2 as f32 * w;
+                            }
+                            (r, g, b)
+                        })
+                        .collect()
+                } else {
+                    raw_colors
+                        .iter()
+                        .map(|&(r, g, b)| (r as f32, g as f32, b as f32))
+                        .collect()
+                };
+
+                let smooth = (mode_cfg.ambient.smoothness.min(100) as f32) / 100.0;
+                // Quadratic easing: smoothness 0% -> alpha 0.90, 50% -> 0.26, 80% -> 0.08, 100% -> 0.04
+                let alpha = 0.04 + (1.0 - smooth).powi(2) * 0.86;
+
                 let prev = smoothed
                     .entry(dev.id.clone())
                     .or_insert_with(|| vec![(0.0, 0.0, 0.0); led_count]);
                 if prev.len() != led_count {
                     *prev = vec![(0.0, 0.0, 0.0); led_count];
                 }
-                raw_colors
+                blurred
                     .iter()
                     .enumerate()
                     .map(|(i, &(r, g, b))| {
                         let (pr, pg, pb) = prev[i];
-                        let nr = pr + (r as f32 - pr) * alpha;
-                        let ng = pg + (g as f32 - pg) * alpha;
-                        let nb = pb + (b as f32 - pb) * alpha;
+                        let nr = pr + (r - pr) * alpha;
+                        let ng = pg + (g - pg) * alpha;
+                        let nb = pb + (b - pb) * alpha;
                         prev[i] = (nr, ng, nb);
                         (nr.round() as u8, ng.round() as u8, nb.round() as u8)
                     })
@@ -334,8 +361,23 @@ fn engine_loop(
                 raw_colors
             };
 
+            // Apply Gamma 2.2 correction for physical LEDs so dark/mid transitions are silky smooth
+            let gamma_colors: Vec<(u8, u8, u8)> = if mode_cfg.mode == "ambient" {
+                final_colors
+                    .iter()
+                    .map(|&(r, g, b)| {
+                        let gr = ((r as f32 / 255.0).powf(2.2) * 255.0).round() as u8;
+                        let gg = ((g as f32 / 255.0).powf(2.2) * 255.0).round() as u8;
+                        let gb = ((b as f32 / 255.0).powf(2.2) * 255.0).round() as u8;
+                        (gr, gg, gb)
+                    })
+                    .collect()
+            } else {
+                final_colors.clone()
+            };
+
             if let Some(drv) = drivers.get_mut(&dev.id) {
-                if drv.send_frame(&final_colors, brightness, max_packets).is_err() {
+                if drv.send_frame(&gamma_colors, brightness, max_packets).is_err() {
                     drivers.remove(&dev.id);
                 }
             }

@@ -6,7 +6,10 @@ mod models;
 mod storage;
 
 use engine::EngineState;
-use models::{generate_led_points, AppStateConfig, DiscoveredDevice, LedPoint, MonitorInfo};
+use models::{
+    default_sides_for_count, generate_led_points, generate_led_points_detailed, AppStateConfig,
+    DiscoveredDevice, LedPoint, MonitorInfo, SideCounts,
+};
 use std::sync::atomic::Ordering;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -68,6 +71,21 @@ fn get_monitors_cmd() -> Vec<MonitorInfo> {
 #[tauri::command]
 fn generate_led_layout_cmd(count: usize, preset: String) -> Vec<LedPoint> {
     generate_led_points(count, &preset)
+}
+
+#[tauri::command]
+fn generate_led_layout_detailed_cmd(
+    sides: SideCounts,
+    preset: String,
+    start_corner: String,
+    direction: String,
+) -> Vec<LedPoint> {
+    generate_led_points_detailed(&sides, &preset, &start_corner, &direction)
+}
+
+#[tauri::command]
+fn default_sides_cmd(count: usize, preset: String) -> SideCounts {
+    default_sides_for_count(count, &preset)
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -246,7 +264,9 @@ pub fn run() {
             scan_devices_cmd,
             test_device_cmd,
             get_monitors_cmd,
-            generate_led_layout_cmd
+            generate_led_layout_cmd,
+            generate_led_layout_detailed_cmd,
+            default_sides_cmd
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

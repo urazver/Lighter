@@ -93,6 +93,13 @@ export interface DeviceModeConfig {
   animation: AnimationConfig;
 }
 
+export interface SideCounts {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface DeviceConfig {
   id: string;
   name: string;
@@ -101,6 +108,9 @@ export interface DeviceConfig {
   enabled: boolean;
   ledCount: number;
   layoutPreset: string;
+  startCorner?: 'bottom_left' | 'top_left' | 'top_right' | 'bottom_right';
+  direction?: 'cw' | 'ccw';
+  sides?: SideCounts;
   ledPoints: LedPoint[];
   modeConfig: DeviceModeConfig;
 }

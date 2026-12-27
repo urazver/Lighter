@@ -80,16 +80,6 @@ impl RobobloqHidDriver {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Seg {
-    start: u8,
-    end: u8,
-    r: f32,
-    g: f32,
-    b: f32,
-    len: f32,
-}
-
 fn compress_to_groups(colors: &[(u8, u8, u8)], max_groups: usize) -> Vec<[u8; 5]> {
     let n = colors.len().min(253);
     if n == 0 {
@@ -102,63 +92,45 @@ fn compress_to_groups(colors: &[(u8, u8, u8)], max_groups: usize) -> Vec<[u8; 5]
         return vec![[1, first.0, first.1, first.2, 254]];
     }
 
-    let mut segs: Vec<Seg> = Vec::with_capacity(n);
-    for (i, &(r, g, b)) in colors[..n].iter().enumerate() {
-        let idx = (i + 1) as u8;
-        if let Some(last) = segs.last_mut() {
-            if (last.r as u8) == r && (last.g as u8) == g && (last.b as u8) == b {
-                last.end = idx;
-                last.len += 1.0;
-                continue;
-            }
-        }
-        segs.push(Seg {
-            start: idx,
-            end: idx,
-            r: r as f32,
-            g: g as f32,
-            b: b as f32,
-            len: 1.0,
-        });
+    if n <= max_groups {
+        return colors[..n]
+            .iter()
+            .enumerate()
+            .map(|(i, &(r, g, b))| {
+                let start = (i + 1) as u8;
+                let end = if i == n - 1 { 254 } else { start };
+                [start, r, g, b, end]
+            })
+            .collect();
     }
 
-    // Adaptively merge adjacent segments with minimum color distance until <= max_groups
-    while segs.len() > max_groups && segs.len() > 1 {
-        let mut best_idx = 0;
-        let mut best_cost = f32::MAX;
-        for i in 0..segs.len() - 1 {
-            let a = segs[i];
-            let b = segs[i + 1];
-            let dr = a.r - b.r;
-            let dg = a.g - b.g;
-            let db = a.b - b.b;
-            let cost = (dr * dr + dg * dg + db * db) * (a.len + b.len);
-            if cost < best_cost {
-                best_cost = cost;
-                best_idx = i;
-            }
+    // Fixed, non-jittering equal-width zones so segment boundaries never jump between frames
+    let mut groups = Vec::with_capacity(max_groups);
+    for g in 0..max_groups {
+        let start_idx = (g * n) / max_groups;
+        let end_idx = (((g + 1) * n) / max_groups).max(start_idx + 1).min(n);
+        let count = (end_idx - start_idx) as u32;
+        let (mut rs, mut gs, mut bs) = (0u32, 0u32, 0u32);
+        for &(r, g_c, b) in &colors[start_idx..end_idx] {
+            rs += r as u32;
+            gs += g_c as u32;
+            bs += b as u32;
         }
-        let a = segs[best_idx];
-        let b = segs[best_idx + 1];
-        let total = a.len + b.len;
-        segs[best_idx] = Seg {
-            start: a.start,
-            end: b.end,
-            r: (a.r * a.len + b.r * b.len) / total,
-            g: (a.g * a.len + b.g * b.len) / total,
-            b: (a.b * a.len + b.b * b.len) / total,
-            len: total,
+        let start_led = (start_idx + 1) as u8;
+        let end_led = if g == max_groups - 1 || end_idx == n {
+            254
+        } else {
+            end_idx as u8
         };
-        segs.remove(best_idx + 1);
+        groups.push([
+            start_led,
+            (rs / count) as u8,
+            (gs / count) as u8,
+            (bs / count) as u8,
+            end_led,
+        ]);
     }
-
-    if let Some(last) = segs.last_mut() {
-        last.end = 254;
-    }
-
-    segs.into_iter()
-        .map(|s| [s.start, s.r.round() as u8, s.g.round() as u8, s.b.round() as u8, s.end])
-        .collect()
+    groups
 }
 
 impl LightDriver for RobobloqHidDriver {
