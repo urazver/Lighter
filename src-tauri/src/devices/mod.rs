@@ -1,4 +1,5 @@
 pub mod adalight_serial;
+pub mod lamp_array;
 pub mod openrgb_sdk;
 pub mod robobloq_hid;
 
@@ -72,7 +73,10 @@ pub fn scan_devices() -> Vec<DiscoveredDevice> {
         }
     }
 
-    // 3. Scan OpenRGB SDK Server (GPU, RAM, Motherboard/AIO, RGB Mice/Keyboards)
+    // 3. Scan native HID LampArray (Windows Dynamic Lighting: Motherboards, AIO, Mice, Keyboards)
+    results.extend(lamp_array::scan_lamp_array_devices());
+
+    // 4. Scan OpenRGB SDK Server if already running in background
     results.extend(openrgb_sdk::scan_openrgb_devices());
 
     results
@@ -82,6 +86,7 @@ pub fn open_driver(protocol: &str, path: &str) -> Result<Box<dyn LightDriver>, S
     match protocol {
         "robobloq_hid" => Ok(Box::new(robobloq_hid::RobobloqHidDriver::open(path)?)),
         "adalight_serial" => Ok(Box::new(adalight_serial::AdalightSerialDriver::open(path)?)),
+        "lamp_array" => Ok(Box::new(lamp_array::LampArrayDriver::open(path)?)),
         "openrgb_sdk" => Ok(Box::new(openrgb_sdk::OpenRgbDriver::open(path)?)),
         _ => Err(format!("Unsupported protocol: {}", protocol)),
     }

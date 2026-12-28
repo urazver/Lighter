@@ -3,7 +3,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { AppStateConfig, DeviceConfig, DiscoveredDevice, LedPoint, SideCounts } from '../types';
 import { dict, Lang } from '../i18n';
-import { OpenRgbBanner } from './OpenRgbBanner';
 
 interface DevicesViewProps {
   state: AppStateConfig;
@@ -21,7 +20,6 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
   const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState<DiscoveredDevice[]>([]);
   const [testingPath, setTestingPath] = useState<string | null>(null);
-  const [openrgbRunning, setOpenrgbRunning] = useState(false);
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const dragLedIdx = useRef<number | null>(null);
@@ -39,11 +37,7 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
     setShowScan(true);
     setScanning(true);
     try {
-      const [list, orgb] = await Promise.all([
-        invoke<DiscoveredDevice[]>('scan_devices_cmd'),
-        invoke<boolean>('check_openrgb_status_cmd'),
-      ]);
-      setOpenrgbRunning(orgb);
+      const list = await invoke<DiscoveredDevice[]>('scan_devices_cmd');
       setFound(list);
     } finally {
       setScanning(false);
@@ -134,7 +128,6 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t.scanning}</div>
           ) : (
             <>
-              <OpenRgbBanner lang={lang} running={openrgbRunning} />
               {found.length === 0 ? (
                 <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t.noDevicesFound}</div>
               ) : (
@@ -170,7 +163,7 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
                     style={{ padding: '6px 12px', fontSize: 12 }}
                     onClick={async () => {
                       const count = dev.ledCountHint || 60;
-                      const preset = dev.protocol === 'openrgb_sdk' ? 'line_bottom' : 'monitor';
+                      const preset = dev.protocol === 'openrgb_sdk' || dev.protocol === 'lamp_array' ? 'line_bottom' : 'monitor';
                       const pts = await invoke<LedPoint[]>('generate_led_layout_cmd', {
                         count,
                         preset,

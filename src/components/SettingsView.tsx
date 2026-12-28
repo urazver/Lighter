@@ -156,7 +156,7 @@ export function SettingsView({ state, onUpdateState }: SettingsViewProps) {
           <div>
             <div style={{ fontWeight: 500, marginBottom: 3 }}>{t.updatesTitle}</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-              {t.updatesDesc} <span className="mono">(v0.1.4)</span>
+              {t.updatesDesc} <span className="mono">(v0.1.5)</span>
             </div>
           </div>
           {pendingUpdate ? (
