@@ -1,6 +1,6 @@
 [package]
 name = "rapid-aourus"
-version = "0.1.5"
+version = "0.1.6"
 description = "RAPID AOURUS — Adaptive Ambient & RGB Lighting Control"
 authors = ["RAPID AOURUS"]
 edition = "2024"

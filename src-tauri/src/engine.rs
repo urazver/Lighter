@@ -363,8 +363,10 @@ fn engine_loop(
                 raw_colors
             };
 
-            // Apply Gamma 2.2 correction for physical LEDs so dark/mid transitions are silky smooth
-            let gamma_colors: Vec<(u8, u8, u8)> = if mode_cfg.mode == "ambient" {
+            // Apply Gamma 2.2 only for raw LED strips (LampArray hardware applies its own gamma)
+            let use_gamma = mode_cfg.mode == "ambient"
+                && (dev.protocol == "robobloq_hid" || dev.protocol == "adalight_serial");
+            let gamma_colors: Vec<(u8, u8, u8)> = if use_gamma {
                 final_colors
                     .iter()
                     .map(|&(r, g, b)| {
