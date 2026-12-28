@@ -22,7 +22,7 @@ struct StaticTimerTracker {
 pub struct EngineState {
     pub config: Arc<Mutex<AppStateConfig>>,
     pub paused_for_test: Arc<AtomicBool>,
-    pub preview_colors: Arc<Mutex<HashMap<String, Vec<[u8; 3]>>>>,
+    pub _preview_colors: Arc<Mutex<HashMap<String, Vec<[u8; 3]>>>>,
 }
 
 impl EngineState {
@@ -42,7 +42,7 @@ impl EngineState {
         Self {
             config,
             paused_for_test,
-            preview_colors,
+            _preview_colors: preview_colors,
         }
     }
 }
@@ -336,8 +336,8 @@ fn engine_loop(
                 };
 
                 let smooth = (mode_cfg.ambient.smoothness.min(100) as f32) / 100.0;
-                // Quadratic easing: smoothness 0% -> alpha 0.90, 50% -> 0.26, 80% -> 0.08, 100% -> 0.04
-                let alpha = 0.04 + (1.0 - smooth).powi(2) * 0.86;
+                // Base alpha for calm scenes + velocity boost on sudden scene/color changes (fast attack, smooth settle)
+                let base_alpha = 0.06 + (1.0 - smooth).powi(2) * 0.84;
 
                 let prev = smoothed
                     .entry(dev.id.clone())
@@ -350,6 +350,8 @@ fn engine_loop(
                     .enumerate()
                     .map(|(i, &(r, g, b))| {
                         let (pr, pg, pb) = prev[i];
+                        let max_diff = (r - pr).abs().max((g - pg).abs()).max((b - pb).abs()) / 255.0;
+                        let alpha = (base_alpha + max_diff * max_diff * 0.65).min(0.96);
                         let nr = pr + (r - pr) * alpha;
                         let ng = pg + (g - pg) * alpha;
                         let nb = pb + (b - pb) * alpha;
