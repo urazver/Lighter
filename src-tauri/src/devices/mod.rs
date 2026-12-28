@@ -1,4 +1,5 @@
 pub mod adalight_serial;
+pub mod kingston_fury_ddr5;
 pub mod lamp_array;
 pub mod openrgb_sdk;
 pub mod robobloq_hid;
@@ -76,7 +77,10 @@ pub fn scan_devices() -> Vec<DiscoveredDevice> {
     // 3. Scan native HID LampArray (Windows Dynamic Lighting: Motherboards, AIO, Mice, Keyboards)
     results.extend(lamp_array::scan_lamp_array_devices());
 
-    // 4. Scan OpenRGB SDK Server if already running in background
+    // 4. Scan native Kingston Fury DDR5 RAM over SMBus (via bundled signed InpOutx64)
+    results.extend(kingston_fury_ddr5::scan_kingston_fury_ddr5());
+
+    // 5. Scan OpenRGB SDK Server if already running in background
     results.extend(openrgb_sdk::scan_openrgb_devices());
 
     results
@@ -87,6 +91,7 @@ pub fn open_driver(protocol: &str, path: &str) -> Result<Box<dyn LightDriver>, S
         "robobloq_hid" => Ok(Box::new(robobloq_hid::RobobloqHidDriver::open(path)?)),
         "adalight_serial" => Ok(Box::new(adalight_serial::AdalightSerialDriver::open(path)?)),
         "lamp_array" => Ok(Box::new(lamp_array::LampArrayDriver::open(path)?)),
+        "kingston_fury_ddr5" => Ok(Box::new(kingston_fury_ddr5::KingstonFuryDdr5Driver::open(path)?)),
         "openrgb_sdk" => Ok(Box::new(openrgb_sdk::OpenRgbDriver::open(path)?)),
         _ => Err(format!("Unsupported protocol: {}", protocol)),
     }

@@ -69,7 +69,12 @@ export function App() {
 
   const handleConnectFromOnboarding = async (dev: DiscoveredDevice, customName: string) => {
     const count = dev.ledCountHint || 60;
-    const preset = dev.protocol === 'openrgb_sdk' || dev.protocol === 'lamp_array' ? 'line_bottom' : 'monitor';
+    const preset =
+      dev.protocol === 'openrgb_sdk' ||
+      dev.protocol === 'lamp_array' ||
+      dev.protocol === 'kingston_fury_ddr5'
+        ? 'line_bottom'
+        : 'monitor';
     const pts = await invoke<LedPoint[]>('generate_led_layout_cmd', {
       count,
       preset,

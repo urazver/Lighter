@@ -1,6 +1,6 @@
 [package]
 name = "rapid-aourus"
-version = "0.1.6"
+version = "0.1.7"
 description = "RAPID AOURUS — Adaptive Ambient & RGB Lighting Control"
 authors = ["RAPID AOURUS"]
 edition = "2024"
@@ -41,6 +41,7 @@ windows = { version = "0.58", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_Media_Audio",
   "Win32_System_Com",
+  "Win32_System_LibraryLoader",
   "Win32_System_Threading",
 ] }
 
