@@ -1,4 +1,5 @@
 pub mod adalight_serial;
+pub mod openrgb_sdk;
 pub mod robobloq_hid;
 
 use crate::models::DiscoveredDevice;
@@ -69,6 +70,9 @@ pub fn scan_devices() -> Vec<DiscoveredDevice> {
         }
     }
 
+    // 3. Scan OpenRGB SDK Server (GPU, RAM, Motherboard/AIO, RGB Mice/Keyboards)
+    results.extend(openrgb_sdk::scan_openrgb_devices());
+
     results
 }
 
@@ -76,6 +80,7 @@ pub fn open_driver(protocol: &str, path: &str) -> Result<Box<dyn LightDriver>, S
     match protocol {
         "robobloq_hid" => Ok(Box::new(robobloq_hid::RobobloqHidDriver::open(path)?)),
         "adalight_serial" => Ok(Box::new(adalight_serial::AdalightSerialDriver::open(path)?)),
+        "openrgb_sdk" => Ok(Box::new(openrgb_sdk::OpenRgbDriver::open(path)?)),
         _ => Err(format!("Unsupported protocol: {}", protocol)),
     }
 }

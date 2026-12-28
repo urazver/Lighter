@@ -6,7 +6,7 @@ export const dict = {
     // Onboarding
     onboardingTitle: 'Подключена ли подсветка?',
     onboardingSubtitle:
-      'Подключите контроллер подсветки к USB-порту ПК. Мы поддерживаем USB HID (SyncLight / Robobloq) и Serial-контроллеры (Adalight).',
+      'Подключите контроллер подсветки к USB-порту ПК. Поддерживаются USB HID (SyncLight / Robobloq), Serial (Adalight) и железо ПК через OpenRGB SDK.',
     yesConnected: 'Да, подключена',
     noLater: 'Нет, настроить позже',
     scanning: 'Поиск подключённых устройств…',
@@ -131,7 +131,7 @@ export const dict = {
     appName: 'RAPID AOURUS',
     onboardingTitle: 'Is your backlight connected?',
     onboardingSubtitle:
-      'Plug your LED controller into a USB port. We support USB HID (SyncLight / Robobloq) and Serial controllers (Adalight).',
+      'Plug your LED controller into a USB port. We support USB HID (SyncLight / Robobloq), Serial (Adalight), and PC hardware via OpenRGB SDK.',
     yesConnected: 'Yes, connected',
     noLater: 'No, set up later',
     scanning: 'Scanning for connected devices…',
