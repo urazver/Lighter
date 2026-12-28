@@ -11,9 +11,9 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Threading::{CreateMutexA, ReleaseMutex, WaitForSingleObject};
 
-type FnIsOpen = unsafe extern "stdcall" fn() -> u32;
-type FnInp32 = unsafe extern "stdcall" fn(u16) -> u8;
-type FnOut32 = unsafe extern "stdcall" fn(u16, u8);
+type FnIsOpen = unsafe extern "system" fn() -> u32;
+type FnInp32 = unsafe extern "system" fn(u16) -> u8;
+type FnOut32 = unsafe extern "system" fn(u16, u8);
 
 struct InpOutApi {
     is_open: FnIsOpen,
