@@ -183,6 +183,11 @@ fn parse_controller_data(data: &[u8], proto_ver: u32) -> Option<ParsedController
     })
 }
 
+pub fn is_openrgb_running() -> bool {
+    let addr: SocketAddr = format!("127.0.0.1:{}", OPENRGB_PORT).parse().unwrap();
+    TcpStream::connect_timeout(&addr, Duration::from_millis(120)).is_ok()
+}
+
 pub fn scan_openrgb_devices() -> Vec<DiscoveredDevice> {
     let Ok((mut stream, proto_ver)) = connect_openrgb() else {
         return vec![];
@@ -222,6 +227,7 @@ pub fn scan_openrgb_devices() -> Vec<DiscoveredDevice> {
                     vid: None,
                     pid: None,
                     details: format!("OpenRGB SDK #{} · {} LEDs", idx, parsed.num_leds),
+                    led_count_hint: Some(parsed.num_leds),
                 });
             }
         }

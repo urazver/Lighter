@@ -56,6 +56,11 @@ fn scan_devices_cmd() -> Vec<DiscoveredDevice> {
 }
 
 #[tauri::command]
+fn check_openrgb_status_cmd() -> bool {
+    devices::openrgb_sdk::is_openrgb_running()
+}
+
+#[tauri::command]
 fn test_device_cmd(state: State<EngineState>, protocol: String, path: String) -> Result<(), String> {
     state.paused_for_test.store(true, Ordering::Relaxed);
     let res = devices::test_device_orange(&protocol, &path);
@@ -262,6 +267,7 @@ pub fn run() {
             update_app_state,
             set_autostart,
             scan_devices_cmd,
+            check_openrgb_status_cmd,
             test_device_cmd,
             get_monitors_cmd,
             generate_led_layout_cmd,

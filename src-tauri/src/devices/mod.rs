@@ -41,6 +41,7 @@ pub fn scan_devices() -> Vec<DiscoveredDevice> {
                     vid: Some(vid),
                     pid: Some(pid),
                     details: format!("VID:{:04X} PID:{:04X} · Robobloq/SyncLight", vid, pid),
+                    led_count_hint: Some(60),
                 });
             }
         }
@@ -65,6 +66,7 @@ pub fn scan_devices() -> Vec<DiscoveredDevice> {
                         "COM {} · VID:{:04X} PID:{:04X} · Adalight",
                         port.port_name, usb.vid, usb.pid
                     ),
+                    led_count_hint: Some(60),
                 });
             }
         }

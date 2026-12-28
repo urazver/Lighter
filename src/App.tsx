@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Cpu, Layers, Settings, Sun } from 'lucide-react';
-import { AppStateConfig, DeviceConfig, DiscoveredDevice, LedPoint, MonitorInfo } from './types';
+import { check, Update } from '@tauri-apps/plugin-updater';
+import { relaunch } from '@tauri-apps/plugin-process';
+import { Cpu, Download, Layers, Settings, Sun } from 'lucide-react';
+import { AppStateConfig, DeviceConfig, DiscoveredDevice, LedPoint, MonitorInfo, SideCounts } from './types';
 import { dict, Lang } from './i18n';
 import { TitleBar } from './components/TitleBar';
 import { OnboardingScreen } from './components/OnboardingScreen';
@@ -20,6 +22,8 @@ export function App() {
   const [fps, setFps] = useState<number>(0);
   const [activeTab, setActiveTab] = useState<Tab>('lighting');
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     invoke<AppStateConfig>('get_app_state').then((cfg) => {
@@ -27,6 +31,12 @@ export function App() {
       setShowOnboarding(!cfg.onboarded);
     });
     invoke<MonitorInfo[]>('get_monitors_cmd').then(setMonitors);
+
+    check()
+      .then((upd) => {
+        if (upd) setPendingUpdate(upd);
+      })
+      .catch(() => {});
 
     const unlistenPreview = listen<Record<string, number[][]>>('led-preview', (ev) => {
       setPreviewColors(ev.payload);
@@ -58,18 +68,24 @@ export function App() {
   const t = dict[lang];
 
   const handleConnectFromOnboarding = async (dev: DiscoveredDevice, customName: string) => {
+    const count = dev.ledCountHint || 60;
+    const preset = dev.protocol === 'openrgb_sdk' ? 'line_bottom' : 'monitor';
     const pts = await invoke<LedPoint[]>('generate_led_layout_cmd', {
-      count: 60,
-      preset: 'monitor',
+      count,
+      preset,
     });
+    const sides = await invoke<SideCounts>('default_sides_cmd', { count, preset });
     const newDev: DeviceConfig = {
       id: `dev-${Date.now()}`,
       name: customName,
       protocol: dev.protocol,
       path: dev.path,
       enabled: true,
-      ledCount: 60,
-      layoutPreset: 'monitor',
+      ledCount: count,
+      layoutPreset: preset,
+      startCorner: 'bottom_left',
+      direction: 'cw',
+      sides,
       ledPoints: pts,
       modeConfig: structuredClone(state.globalMode),
     };
@@ -155,6 +171,41 @@ export function App() {
                 </button>
               );
             })}
+
+            {pendingUpdate && (
+              <button
+                onClick={async () => {
+                  if (updating) return;
+                  setUpdating(true);
+                  try {
+                    await pendingUpdate.downloadAndInstall();
+                    await relaunch();
+                  } catch {
+                    setUpdating(false);
+                  }
+                }}
+                disabled={updating}
+                style={{
+                  marginTop: 'auto',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(255, 106, 0, 0.45)',
+                  background: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                  fontWeight: 600,
+                  fontSize: 13,
+                  cursor: updating ? 'wait' : 'pointer',
+                  pointerEvents: 'auto',
+                }}
+              >
+                <Download size={15} />
+                {updating ? t.sidebarUpdating : `${t.sidebarUpdateBtn} v${pendingUpdate.version}`}
+              </button>
+            )}
           </aside>
 
           {/* Main Content Area */}

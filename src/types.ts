@@ -6,6 +6,7 @@ export interface DiscoveredDevice {
   vid?: number | null;
   pid?: number | null;
   details: string;
+  ledCountHint?: number | null;
 }
 
 export interface LedPoint {

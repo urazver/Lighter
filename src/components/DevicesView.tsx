@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { AppStateConfig, DeviceConfig, DiscoveredDevice, LedPoint, SideCounts } from '../types';
 import { dict, Lang } from '../i18n';
+import { OpenRgbBanner } from './OpenRgbBanner';
 
 interface DevicesViewProps {
   state: AppStateConfig;
@@ -20,6 +21,7 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
   const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState<DiscoveredDevice[]>([]);
   const [testingPath, setTestingPath] = useState<string | null>(null);
+  const [openrgbRunning, setOpenrgbRunning] = useState(false);
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const dragLedIdx = useRef<number | null>(null);
@@ -37,7 +39,11 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
     setShowScan(true);
     setScanning(true);
     try {
-      const list = await invoke<DiscoveredDevice[]>('scan_devices_cmd');
+      const [list, orgb] = await Promise.all([
+        invoke<DiscoveredDevice[]>('scan_devices_cmd'),
+        invoke<boolean>('check_openrgb_status_cmd'),
+      ]);
+      setOpenrgbRunning(orgb);
       setFound(list);
     } finally {
       setScanning(false);
@@ -126,10 +132,13 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
           </div>
           {scanning ? (
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t.scanning}</div>
-          ) : found.length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t.noDevicesFound}</div>
           ) : (
-            found.map((dev) => (
+            <>
+              <OpenRgbBanner lang={lang} running={openrgbRunning} />
+              {found.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t.noDevicesFound}</div>
+              ) : (
+                found.map((dev) => (
               <div
                 key={dev.id}
                 style={{
@@ -160,18 +169,24 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
                     className="btn-primary"
                     style={{ padding: '6px 12px', fontSize: 12 }}
                     onClick={async () => {
+                      const count = dev.ledCountHint || 60;
+                      const preset = dev.protocol === 'openrgb_sdk' ? 'line_bottom' : 'monitor';
                       const pts = await invoke<LedPoint[]>('generate_led_layout_cmd', {
-                        count: 60,
-                        preset: 'monitor',
+                        count,
+                        preset,
                       });
+                      const sides = await invoke<SideCounts>('default_sides_cmd', { count, preset });
                       const newDev: DeviceConfig = {
                         id: `dev-${Date.now()}`,
                         name: dev.name,
                         protocol: dev.protocol,
                         path: dev.path,
                         enabled: true,
-                        ledCount: 60,
-                        layoutPreset: 'monitor',
+                        ledCount: count,
+                        layoutPreset: preset,
+                        startCorner: 'bottom_left',
+                        direction: 'cw',
+                        sides,
                         ledPoints: pts,
                         modeConfig: state.globalMode,
                       };
@@ -190,6 +205,8 @@ export function DevicesView({ state, onUpdateState }: DevicesViewProps) {
                 </div>
               </div>
             ))
+              )}
+            </>
           )}
         </div>
       )}

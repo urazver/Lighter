@@ -5,11 +5,13 @@ use serde::{Deserialize, Serialize};
 pub struct DiscoveredDevice {
     pub id: String,
     pub name: String,
-    pub protocol: String, // "robobloq_hid" | "adalight_serial"
+    pub protocol: String, // "robobloq_hid" | "adalight_serial" | "openrgb_sdk"
     pub path: String,
     pub vid: Option<u16>,
     pub pid: Option<u16>,
     pub details: String,
+    #[serde(default)]
+    pub led_count_hint: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

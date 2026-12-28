@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeft, Check, Cpu, RefreshCw, Sparkles, Usb } from 'lucide-react';
 import { DiscoveredDevice } from '../types';
 import { dict, Lang } from '../i18n';
+import { OpenRgbBanner } from './OpenRgbBanner';
 
 interface OnboardingScreenProps {
   lang: Lang;
@@ -25,12 +26,17 @@ export function OnboardingScreen({
   const [customName, setCustomName] = useState('');
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testPulseUi, setTestPulseUi] = useState(false);
+  const [openrgbRunning, setOpenrgbRunning] = useState(false);
 
   const runScan = async () => {
     setStep('scan');
     setScanning(true);
     try {
-      const list = await invoke<DiscoveredDevice[]>('scan_devices_cmd');
+      const [list, orgb] = await Promise.all([
+        invoke<DiscoveredDevice[]>('scan_devices_cmd'),
+        invoke<boolean>('check_openrgb_status_cmd'),
+      ]);
+      setOpenrgbRunning(orgb);
       setDevices(list);
       if (list.length > 0) {
         setSelectedId(list[0].id);
@@ -165,6 +171,8 @@ export function OnboardingScreen({
           </div>
 
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>{t.selectDeviceHint}</p>
+
+          {!scanning && <OpenRgbBanner lang={lang} running={openrgbRunning} />}
 
           {scanning ? (
             <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-secondary)' }}>
